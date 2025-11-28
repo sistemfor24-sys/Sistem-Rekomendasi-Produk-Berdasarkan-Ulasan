@@ -1,12 +1,31 @@
 import streamlit as st
 import pandas as pd
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 
-# ===============================
-# 1. DATA CONTOH PRODUK + ULASAN
-# ===============================
-# Dalam tugas asli kamu boleh ganti dengan data dari CSV / database
+# ======================
+# CEK DAN IMPORT SKLEARN
+# ======================
+try:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+except ModuleNotFoundError:
+    st.error("""
+    ❌ **Library scikit-learn belum terinstall.**
+    Jalankan perintah berikut pada terminal VS Code:
+
+    ```
+    pip install scikit-learn
+    ```
+
+    Setelah instalasi selesai, jalankan ulang aplikasi dengan:
+    ```
+    streamlit run app.py
+    ```
+    """)
+    st.stop()
+
+# ======================
+# DATA PRODUK (contoh)
+# ======================
 data = [
     {
         "product_id": 1,
@@ -15,9 +34,9 @@ data = [
         "price": 65000,
         "rating": 4.8,
         "reviews": [
-            "Rasanya enak dan aromanya kuat, cocok untuk begadang dan kerja.",
-            "Kopi berkualitas, tidak terlalu asam, pengiriman cepat.",
-            "Tekstur halus, tidak bikin sakit perut, recommended banget."
+            "Rasanya enak dan aromanya kuat.",
+            "Kopi berkualitas dan tidak terlalu asam.",
+            "Tekstur halus dan tidak bikin sakit perut."
         ]
     },
     {
@@ -27,9 +46,9 @@ data = [
         "price": 15000,
         "rating": 4.1,
         "reviews": [
-            "Harganya murah, rasa lumayan untuk harian.",
-            "Agak pahit tapi masih oke, cocok untuk penikmat kopi kuat.",
-            "Kemasannya praktis, tinggal seduh saja."
+            "Harganya murah.",
+            "Rasa lumayan untuk harian.",
+            "Agak pahit tapi masih oke."
         ]
     },
     {
@@ -39,9 +58,9 @@ data = [
         "price": 30000,
         "rating": 4.5,
         "reviews": [
-            "Rasanya segar, tidak terlalu pahit.",
-            "Cocok untuk diet dan kesehatan, aromanya lembut.",
-            "Enak diminum hangat malam hari, bikin rileks."
+            "Rasanya segar.",
+            "Cocok untuk diet.",
+            "Aromanya lembut dan rileks."
         ]
     },
     {
@@ -51,9 +70,9 @@ data = [
         "price": 12000,
         "rating": 4.2,
         "reviews": [
-            "Rasanya gurih dan pedas, bikin ketagihan.",
-            "Kurang cocok untuk yang tidak suka pedas.",
-            "Teksturnya renyah, enak buat teman nonton film."
+            "Pedas dan gurih.",
+            "Teksturnya renyah.",
+            "Enak buat teman nonton."
         ]
     },
     {
@@ -63,38 +82,16 @@ data = [
         "price": 17000,
         "rating": 4.7,
         "reviews": [
-            "Keju-nya kerasa banget, gurih dan enak.",
-            "Anak-anak suka, rasanya tidak terlalu asin.",
-            "Cocok untuk camilan di kantor."
+            "Keju terasa banget.",
+            "Tidak terlalu asin.",
+            "Cocok untuk camilan."
         ]
     },
-    {
-        "product_id": 6,
-        "product_name": "Headset Wireless Bass Boost",
-        "category": "Elektronik",
-        "price": 250000,
-        "rating": 4.6,
-        "reviews": [
-            "Suaranya jernih, bass nendang, cocok untuk musik.",
-            "Baterai awet, bisa dipakai seharian.",
-            "Nyaman di telinga, koneksi Bluetooth stabil."
-        ]
-    },
-    {
-        "product_id": 7,
-        "product_name": "Earphone Kabel Simple",
-        "category": "Elektronik",
-        "price": 50000,
-        "rating": 4.0,
-        "reviews": [
-            "Suaranya standar tapi cukup untuk belajar online.",
-            "Kabel cukup kuat, tidak mudah putus.",
-            "Untuk harga segini sudah sangat oke."
-        ]
-    }
 ]
 
-# Ubah ke DataFrame
+# ====================================
+# MEMBUAT DATAFRAME PRODUK + REVIEW
+# ====================================
 rows = []
 for item in data:
     rows.append({
@@ -103,203 +100,103 @@ for item in data:
         "category": item["category"],
         "price": item["price"],
         "rating": item["rating"],
-        # Gabungkan semua ulasan per produk jadi satu teks panjang
-        "all_reviews": " ".join(item["reviews"])
+        "all_reviews": " ".join(item["reviews"])  # Gabung semua ulasan
     })
 
 df_products = pd.DataFrame(rows)
 
-# ======================================
-# 2. MODEL NLP: TF-IDF + COSINE SIMILARITY
-# ======================================
-
-# TF-IDF untuk mengubah teks ulasan menjadi vektor numerik
+# ====================================
+# MODEL NLP: TF-IDF + COSINE SIMILARITY
+# ====================================
 tfidf = TfidfVectorizer()
 tfidf_matrix = tfidf.fit_transform(df_products["all_reviews"])
 
-def recommend_products(user_text, category=None, min_rating=0.0, top_k=5):
-    """Mengembalikan daftar rekomendasi produk berdasarkan kemiripan ulasan."""
-    # Ubah input user ke vektor
-    user_vec = tfidf.transform([user_text])
+def recommend(product_text, category=None, min_rating=0, top_k=5):
+    # Ubah input user menjadi vektor
+    user_vec = tfidf.transform([product_text])
 
-    # Hitung cosine similarity antara input user dan semua produk
+    # Hitung similarity
     similarities = cosine_similarity(user_vec, tfidf_matrix).flatten()
 
-    # Tambahkan similarity ke DataFrame
     df_temp = df_products.copy()
     df_temp["similarity"] = similarities
 
-    # Filter berdasarkan kategori dan rating minimum
+    # Filter kategori
     if category and category != "Semua":
         df_temp = df_temp[df_temp["category"] == category]
+
+    # Filter rating
     df_temp = df_temp[df_temp["rating"] >= min_rating]
 
-    # Urutkan dari similarity tertinggi
+    # Sort
     df_temp = df_temp.sort_values("similarity", ascending=False)
 
-    # Ambil top_k
     return df_temp.head(top_k)
 
-# ======================
-# 3. DESAIN APLIKASI GUI
-# ======================
+# ====================================
+# GUI STREAMLIT
+# ====================================
+st.set_page_config(page_title="Sistem Rekomendasi Produk", page_icon="🛒")
 
-st.set_page_config(
-    page_title="Sistem Rekomendasi Produk",
-    page_icon="🧠",
-    layout="wide"
-)
-
-# Judul
 st.title("🧠 Sistem Rekomendasi Produk Berdasarkan Ulasan")
-st.write(
-    """
-    Aplikasi ini merupakan contoh **tugas proyek akhir Pemrograman Visual II**  
-    dengan **Python + Streamlit** yang memanfaatkan **teknik NLP (TF-IDF) dan cosine similarity**  
-    untuk memberikan rekomendasi produk berdasarkan **ulasan / preferensi pengguna**.
-    """
-)
+st.write("Aplikasi berbasis **Python + Streamlit + NLP (TF-IDF + Cosine Similarity)**.")
 
-# ======================
-# SIDEBAR - PENGATURAN
-# ======================
-st.sidebar.header("Pengaturan Rekomendasi")
-
+# Sidebar
+st.sidebar.header("Pengaturan")
 kategori_opsi = ["Semua"] + sorted(df_products["category"].unique().tolist())
-selected_category = st.sidebar.selectbox("Filter Kategori Produk", kategori_opsi)
+selected_category = st.sidebar.selectbox("Kategori Produk", kategori_opsi)
 
 min_rating = st.sidebar.slider(
-    "Minimal Rating Produk",
-    min_value=0.0,
-    max_value=5.0,
-    value=4.0,
-    step=0.1
+    "Minimal Rating", 0.0, 5.0, 4.0, step=0.1
 )
 
 top_k = st.sidebar.slider(
-    "Jumlah Rekomendasi yang Ditampilkan",
-    min_value=1,
-    max_value=7,
-    value=3
+    "Jumlah Rekomendasi", 1, 5, 3
 )
 
-st.sidebar.markdown("---")
-st.sidebar.caption("Dibuat dengan ❤️ menggunakan Python & Streamlit")
-
-# ======================
-# INPUT ULASAN PENGGUNA
-# ======================
-st.subheader("1. Masukkan Ulasan / Preferensi Anda")
-
-example_text = (
-    "Saya suka kopi dengan rasa tidak terlalu pahit, aromanya kuat, "
-    "dan enak diminum saat kerja malam."
+# Input ulasan pengguna
+st.subheader("📝 Masukkan Ulasan atau Preferensi Anda")
+user_input = st.text_area(
+    "Contoh: \"Saya ingin produk yang gurih dan tidak terlalu pedas\"",
+    height=100
 )
 
-user_review = st.text_area(
-    "Tulis ulasan, preferensi, atau deskripsi produk yang Anda inginkan:",
-    value=example_text,
-    height=120
-)
+button = st.button("🔍 Cari Rekomendasi")
 
-btn_recommend = st.button("🔍 Cari Rekomendasi Produk")
-
-# ======================
-# TAMPILKAN DATASET (OPSIONAL)
-# ======================
-with st.expander("Lihat Data Produk & Ringkasan Ulasan yang Digunakan Model"):
-    st.dataframe(
-        df_products[["product_name", "category", "price", "rating", "all_reviews"]],
-        use_container_width=True
-    )
-
-# ======================
-# HASIL REKOMENDASI
-# ======================
-st.subheader("2. Hasil Rekomendasi")
-
-if btn_recommend:
-    if not user_review.strip():
-        st.warning("Silakan isi ulasan atau preferensi terlebih dahulu.")
+# Tampilkan hasil
+if button:
+    if user_input.strip() == "":
+        st.warning("Silakan isi ulasan terlebih dahulu.")
     else:
-        result = recommend_products(
-            user_review,
+        results = recommend(
+            user_input,
             category=selected_category,
             min_rating=min_rating,
             top_k=top_k
         )
 
-        if result.empty:
-            st.error("Tidak ada produk yang memenuhi kriteria filter (kategori/rating).")
+        if results.empty:
+            st.error("Tidak ada produk yang cocok dengan filter.")
         else:
-            # Tampilkan dalam bentuk tabel
-            st.write("Berikut rekomendasi produk yang paling mirip dengan ulasan Anda:")
-
-            # Tabel ringkas
+            st.success("Berhasil! Berikut rekomendasinya:")
             st.dataframe(
-                result[["product_name", "category", "price", "rating", "similarity"]],
+                results[["product_name", "category", "price", "rating", "similarity"]],
                 use_container_width=True
             )
 
-            # Visualisasi similarity
-            st.markdown("### Visualisasi Kemiripan (Cosine Similarity)")
-            chart_data = result.set_index("product_name")["similarity"]
-            st.bar_chart(chart_data)
+            st.bar_chart(results.set_index("product_name")["similarity"])
 
-            # Detail tiap produk
-            st.markdown("### Detail Produk")
-            for _, row in result.iterrows():
-                with st.container(border=True):
-                    st.markdown(f"**{row['product_name']}**")
-                    st.markdown(
-                        f"Kategori: `{row['category']}` | "
-                        f"Harga: Rp {row['price']:,} | "
-                        f"Rating: ⭐ {row['rating']} | "
-                        f"Similarity: `{row['similarity']:.3f}`"
-                    )
-                    # Tampilkan ulasan per produk dari data asli
-                    original_item = next(
-                        item for item in data if item["product_id"] == row["product_id"]
-                    )
-                    st.markdown("Ulasan Pengguna:")
-                    for r in original_item["reviews"]:
-                        st.markdown(f"- {r}")
+            st.subheader("Detail Produk:")
+            for _, row in results.iterrows():
+                st.markdown(f"""
+                **{row['product_name']}**  
+                Kategori: `{row['category']}`  
+                Harga: Rp {row['price']:,}  
+                Rating: ⭐ {row['rating']:.1f}  
+                Similarity: `{row['similarity']:.3f}`  
+                """)
 
-else:
-    st.info("Masukkan ulasan Anda lalu klik tombol **Cari Rekomendasi Produk** untuk melihat hasil.")
+# Footer
+st.markdown("---")
+st.caption("Dibuat untuk Proyek Akhir Pemrograman Visual II • Python + Streamlit")
 
-# ======================
-# PENJELASAN TEKNIS APLIKASI
-# ======================
-with st.expander("Penjelasan Teknis (untuk laporan tugas akhir)"):
-    st.markdown(
-        """
-        **Konsep Sistem Rekomendasi**
-
-        - Aplikasi ini menggunakan pendekatan **content-based filtering**.
-        - Setiap produk memiliki kumpulan **teks ulasan** dari pengguna.
-        - Ulasan-ulasan tersebut diubah menjadi vektor numerik menggunakan **TF-IDF (Term Frequency–Inverse Document Frequency)**.
-        - Ketika pengguna menulis ulasan atau preferensi, teks tersebut juga diubah menjadi vektor TF-IDF.
-        - Kemudian dihitung **cosine similarity** antara vektor input pengguna dan vektor tiap produk.
-        - Produk dengan nilai similarity tertinggi ditampilkan sebagai rekomendasi.
-
-        **Fitur Visual & Interaktif**
-
-        - Antarmuka GUI dibuat dengan **Streamlit**.
-        - Pengguna dapat:
-            - Mengisi ulasan sendiri.
-            - Mengatur filter **kategori produk**.
-            - Mengatur **minimal rating**.
-            - Mengatur jumlah rekomendasi yang ingin ditampilkan.
-        - Hasil rekomendasi ditampilkan:
-            - Dalam bentuk **tabel interaktif**.
-            - Dalam bentuk **grafik batang** similarity.
-            - Disertai **detail produk + daftar ulasan**.
-
-        Aplikasi ini sudah memenuhi kriteria:
-        - Berbasis **Python**.
-        - Bersifat **interaktif & visual**.
-        - Menggunakan **teknologi AI/ML sederhana (NLP + TF-IDF + cosine similarity)**.
-        - Memiliki **GUI** menggunakan Streamlit.
-        """
-    )
